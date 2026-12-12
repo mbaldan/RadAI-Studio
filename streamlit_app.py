@@ -74,7 +74,7 @@ def dashboard():
                     )
 
     st.divider()
-    st.caption("RadAI Studio | Research use only")
+    st.caption("RadAI Studio | Medical Imaging Tools")
 
 
 def about():
