@@ -22,35 +22,26 @@ def dashboard():
     st.subheader("Explore Tools")
 
     tools = [
-        ("NME Predictor",
-         "Breast MRI",
-         "Non-mass enhancement classification.",
-         True),
-
-        ("AI Segmentation",
-         "Deep Learning",
-         "Automated medical image segmentation.",
-         False),
-
-        ("Radiomics",
-         "Quantitative Imaging",
-         "Medical imaging feature extraction.",
-         False),
-
-        ("MRI Viewer",
-         "Visualization",
-         "Interactive medical volume viewer.",
-         False),
 
         ("DICOM Converter",
          "Image Processing",
          "DICOM to NIfTI conversion.",
          False),
+        
+        ("NME Predictor",
+         "Breast MRI",
+         "Non-mass enhancement classification.",
+         True),
 
-        ("Explainable AI",
-         "Model Interpretation",
-         "Grad-CAM and activation maps.",
-         False)
+        ("Endometrial Cancer Pathology Prediction",
+         "Deep Learning",
+         "Automated medical image segmentation.",
+         False),
+
+        ("Usg detection",
+         "Automated Usg measurement calculations.",
+         False),
+        
     ]
 
     columns = st.columns(3)
@@ -98,10 +89,8 @@ def about():
     """)
 
     st.info(
-        "For research purposes only. "
         "Not intended for clinical diagnosis."
     )
-
 
 home_page = st.Page(
     dashboard,
@@ -133,10 +122,5 @@ navigation = st.navigation({
     "BREAST IMAGING": [nme_page],
     "INFORMATION": [about_page]
 })
-
-st.warning(
-    "Research use only. Do not upload "
-    "identifiable patient data."
-)
 
 navigation.run()
