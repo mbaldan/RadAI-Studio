@@ -114,12 +114,11 @@ about_page = st.Page(
 
 with st.sidebar:
     st.title("RadAI Studio")
-    st.caption("Medical Imaging Research")
+    st.caption("Medical Imaging Tools")
     st.divider()
 
 navigation = st.navigation({
     "WORKSPACE": [home_page],
-    "BREAST IMAGING": [nme_page],
     "INFORMATION": [about_page]
 })
 
