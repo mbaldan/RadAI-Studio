@@ -39,6 +39,7 @@ def dashboard():
          False),
 
         ("Usg detection",
+        "Ultrasound Imaging",
          "Automated Usg measurement calculations.",
          False),
         
