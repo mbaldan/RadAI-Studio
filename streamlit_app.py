@@ -1,8 +1,9 @@
 import streamlit as st
 from pathlib import Path
 
+
 # ============================================================
-# APPLICATION CONFIGURATION
+# CONFIGURATION
 # ============================================================
 
 st.set_page_config(
@@ -13,56 +14,42 @@ st.set_page_config(
 )
 
 BASE_URL = "https://radai-studio.streamlit.app"
-
 BASE_DIR = Path(__file__).resolve().parent
 TOOLS_DIR = BASE_DIR / "tools"
 
 
 # ============================================================
-# LOCATE NME PREDICTOR
+# FIND NME PREDICTOR
 # ============================================================
 
 def find_nme_script():
 
     candidates = []
 
-    # Check root directory
     root_file = BASE_DIR / "radiology_app.py"
 
     if root_file.is_file():
         candidates.append(root_file)
 
-    # Check tools directory and its subfolders
     if TOOLS_DIR.is_dir():
-
         candidates.extend(
-            path
-            for path in TOOLS_DIR.rglob("radiology_app.py")
-            if path.is_file()
+            TOOLS_DIR.rglob("radiology_app.py")
         )
 
     if len(candidates) == 1:
         return candidates[0], None
 
     if len(candidates) > 1:
+        return None, "Multiple radiology_app.py files found."
 
-        return None, (
-            "Multiple radiology_app.py files were found. "
-            "Please keep only one NME Predictor entrypoint "
-            "or specify its exact path."
-        )
-
-    return None, (
-        "radiology_app.py was not found in the "
-        "root directory or tools folder."
-    )
+    return None, "radiology_app.py could not be found."
 
 
 NME_SCRIPT, NME_ERROR = find_nme_script()
 
 
 # ============================================================
-# ABOUT PAGE
+# ABOUT
 # ============================================================
 
 def about():
@@ -90,7 +77,6 @@ def about():
 def nme_unavailable():
 
     st.title("NME Predictor")
-
     st.error(NME_ERROR)
 
 
@@ -100,8 +86,19 @@ def nme_unavailable():
 
 def dashboard():
 
-    st.title("RadAI Studio")
+    # Handle tools launched from a separate browser tab
 
+    requested_tool = st.query_params.get("tool")
+
+    if requested_tool == "nme-predictor":
+
+        del st.query_params["tool"]
+
+        st.switch_page(nme_page)
+
+    # Main dashboard
+
+    st.title("RadAI Studio")
     st.caption("Radiology & Artificial Intelligence")
 
     st.markdown(
@@ -114,7 +111,6 @@ def dashboard():
     )
 
     st.divider()
-
     st.subheader("Explore Tools")
 
     tools = [
@@ -130,7 +126,7 @@ def dashboard():
             "Breast MRI",
             "Non-mass enhancement classification.",
             NME_SCRIPT is not None,
-            f"{BASE_URL}/nme-predictor",
+            f"{BASE_URL}/?tool=nme-predictor",
         ),
         (
             "Endometrial Cancer Pathology Prediction",
@@ -157,16 +153,12 @@ def dashboard():
             with st.container(border=True):
 
                 st.caption(category.upper())
-
                 st.subheader(name)
-
                 st.write(desc)
 
                 if active and target_url is not None:
 
                     st.caption("Available")
-
-                    # Launch tool in a separate browser tab
 
                     st.link_button(
                         label="Launch Tool",
@@ -178,14 +170,6 @@ def dashboard():
                 elif name == "NME Predictor" and NME_ERROR:
 
                     st.caption("Configuration Error")
-
-                    st.button(
-                        "Unavailable",
-                        key=f"tool_{i}",
-                        disabled=True,
-                        use_container_width=True,
-                    )
-
                     st.error(NME_ERROR)
 
                 else:
@@ -198,14 +182,11 @@ def dashboard():
                     )
 
     st.divider()
-
-    st.caption(
-        "RadAI Studio | Medical Imaging Tools"
-    )
+    st.caption("RadAI Studio | Medical Imaging Tools")
 
 
 # ============================================================
-# PAGE DEFINITIONS
+# PAGE REGISTRATION
 # ============================================================
 
 home_page = st.Page(
@@ -215,8 +196,6 @@ home_page = st.Page(
     default=True,
 )
 
-
-# Register NME Predictor using its detected file path
 
 if NME_SCRIPT is not None:
 
@@ -265,26 +244,18 @@ navigation = st.navigation(
 with st.sidebar:
 
     st.title("RadAI Studio")
-
     st.caption("Medical Imaging Tools")
 
     st.divider()
-
     st.caption("WORKSPACE")
 
     st.page_link(home_page)
-
     st.page_link(nme_page)
 
     st.divider()
-
     st.caption("INFORMATION")
 
     st.page_link(about_page)
 
-
-# ============================================================
-# RUN APPLICATION
-# ============================================================
 
 navigation.run()
