@@ -1,5 +1,6 @@
 import streamlit as st
 
+
 st.set_page_config(
     page_title="RadAI Studio",
     page_icon=":material/radiology:",
@@ -8,7 +9,19 @@ st.set_page_config(
 )
 
 
+# ============================================================
+# APPLICATION URL
+# ============================================================
+
+BASE_URL = "https://radai-studio.streamlit.app"
+
+
+# ============================================================
+# ABOUT PAGE
+# ============================================================
+
 def about():
+
     st.title("About RadAI Studio")
 
     st.write(
@@ -25,28 +38,12 @@ def about():
     st.info("Not intended for clinical diagnosis.")
 
 
-home_page = st.Page(
-    lambda: dashboard(),
-    title="Dashboard",
-    icon=":material/dashboard:",
-    default=True,
-)
-
-nme_page = st.Page(
-    "radiology_app.py",
-    title="NME Predictor",
-    icon=":material/monitor_heart:",
-    url_path="nme-predictor",
-)
-
-about_page = st.Page(
-    about,
-    title="About",
-    icon=":material/info:",
-)
-
+# ============================================================
+# DASHBOARD
+# ============================================================
 
 def dashboard():
+
     st.title("RadAI Studio")
     st.caption("Radiology & Artificial Intelligence")
 
@@ -74,7 +71,7 @@ def dashboard():
             "Breast MRI",
             "Non-mass enhancement classification.",
             True,
-            nme_page,
+            f"{BASE_URL}/nme-predictor",
         ),
         (
             "Endometrial Cancer Pathology Prediction",
@@ -94,23 +91,31 @@ def dashboard():
 
     columns = st.columns(3)
 
-    for i, (name, category, desc, active, target_page) in enumerate(tools):
+    for i, (name, category, desc, active, target_url) in enumerate(tools):
+
         with columns[i % 3]:
+
             with st.container(border=True):
+
                 st.caption(category.upper())
                 st.subheader(name)
                 st.write(desc)
 
-                if active and target_page is not None:
+                if active and target_url is not None:
+
                     st.caption("Available")
-                    if st.button(
-                        "Launch Tool",
-                        key=f"tool_{i}",
+
+                    # Open tool in a separate browser tab
+
+                    st.link_button(
+                        label="Launch Tool",
+                        url=target_url,
                         type="primary",
                         use_container_width=True,
-                    ):
-                        st.switch_page(target_page)
+                    )
+
                 else:
+
                     st.button(
                         "Coming Soon",
                         key=f"tool_{i}",
@@ -122,21 +127,72 @@ def dashboard():
     st.caption("RadAI Studio | Medical Imaging Tools")
 
 
-# Register all pages (including nme_page) in st.navigation so st.switch_page works.
+# ============================================================
+# PAGE DEFINITIONS
+# ============================================================
+
+home_page = st.Page(
+    dashboard,
+    title="Dashboard",
+    icon=":material/dashboard:",
+    default=True,
+)
+
+
+nme_page = st.Page(
+    "radiology_app.py",
+    title="NME Predictor",
+    icon=":material/monitor_heart:",
+    url_path="nme-predictor",
+)
+
+
+about_page = st.Page(
+    about,
+    title="About",
+    icon=":material/info:",
+)
+
+
+# ============================================================
+# NAVIGATION
+# ============================================================
+
 navigation = st.navigation(
-    [home_page, nme_page, about_page],
+    [
+        home_page,
+        nme_page,
+        about_page,
+    ],
     position="hidden",
 )
 
+
+# ============================================================
+# SIDEBAR
+# ============================================================
+
 with st.sidebar:
+
     st.title("RadAI Studio")
     st.caption("Medical Imaging Tools")
+
     st.divider()
+
     st.caption("WORKSPACE")
+
     st.page_link(home_page)
     st.page_link(nme_page)
+
     st.divider()
+
     st.caption("INFORMATION")
+
     st.page_link(about_page)
+
+
+# ============================================================
+# RUN APPLICATION
+# ============================================================
 
 navigation.run()
