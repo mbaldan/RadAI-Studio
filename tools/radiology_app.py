@@ -302,11 +302,6 @@ st.write(
     "**Benign** or **Malignant**."
 )
 
-st.info(
-    "For research use only. "
-    "Upload de-identified data only."
-)
-
 
 # ============================================================
 # VERIFY TRAINED MODELS
