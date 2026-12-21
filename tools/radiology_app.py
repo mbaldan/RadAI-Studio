@@ -1,270 +1,278 @@
-import streamlit as st
 from pathlib import Path
-import importlib.util
+import tempfile
+
+import torch
+import torch.nn as nn
+import nibabel as nib
+import numpy as np
+import streamlit as st
+from torchvision.models.video import r3d_18
+from torchvision.transforms import Normalize
+from monai.transforms import Compose, Resize, NormalizeIntensity, ToTensor
 
 
 # ============================================================
-# CONFIGURATION
+# MODEL FILE LOCATIONS
 # ============================================================
-
-st.set_page_config(
-    page_title="RadAI Studio",
-    page_icon=":material/radiology:",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
-BASE_URL = "https://radai-studio.streamlit.app"
 
 BASE_DIR = Path(__file__).resolve().parent
-TOOLS_DIR = BASE_DIR / "tools"
 
-
-# ============================================================
-# FIND TOOL SCRIPT
-# ============================================================
-
-def find_tool_script(filename):
-
-    candidates = []
-
-    root_file = BASE_DIR / filename
-
-    if root_file.is_file():
-        candidates.append(root_file)
-
-    if TOOLS_DIR.is_dir():
-
-        candidates.extend(
-            path
-            for path in TOOLS_DIR.rglob(filename)
-            if path.is_file()
-        )
-
-    if len(candidates) == 1:
-        return candidates[0]
-
-    return None
-
-
-NME_SCRIPT = find_tool_script(
-    "radiology_app.py"
+# Find the repository root when this file lives inside tools/.
+REPO_DIR = next(
+    (
+        directory
+        for directory in (BASE_DIR, *BASE_DIR.parents)
+        if (directory / "streamlit_app.py").is_file()
+    ),
+    BASE_DIR,
 )
 
+MODEL_FILENAMES = [
+    f"best_model_fold_{fold}.pth"
+    for fold in range(1, 6)
+]
 
-# ============================================================
-# RUN TOOL DIRECTLY
-# ============================================================
+# Normally automatic detection is sufficient.
+# If multiple complete model sets exist, specify the intended folder:
+# MODEL_DIR_OVERRIDE = BASE_DIR / "models"
+MODEL_DIR_OVERRIDE = None
 
-def run_tool(script_path):
 
-    if script_path is None:
+def find_model_paths():
+    """Find all five checkpoints in one directory without mixing sets."""
 
-        st.error("Tool script could not be found.")
+    if MODEL_DIR_OVERRIDE is not None:
+        candidates = {Path(MODEL_DIR_OVERRIDE).resolve()}
+    else:
+        candidates = {
+            BASE_DIR,
+            BASE_DIR / "models",
+            REPO_DIR,
+            REPO_DIR / "models",
+        }
 
-        return
+        search_dirs = {
+            BASE_DIR / "models",
+            REPO_DIR / "models",
+            REPO_DIR / "tools",
+        }
 
-    spec = importlib.util.spec_from_file_location(
-        "radai_nme_tool",
-        str(script_path)
+        if BASE_DIR != REPO_DIR:
+            search_dirs.add(BASE_DIR)
+
+        for directory in search_dirs:
+            if directory.is_dir():
+                candidates.update(
+                    path.parent.resolve()
+                    for path in directory.rglob("best_model_fold_*.pth")
+                    if path.is_file()
+                )
+
+    candidates = sorted(
+        directory for directory in candidates
+        if directory.is_dir()
     )
 
-    if spec is None or spec.loader is None:
-
-        st.error("Unable to load tool.")
-
-        return
-
-    module = importlib.util.module_from_spec(spec)
-
-    spec.loader.exec_module(module)
-
-
-# ============================================================
-# ABOUT PAGE
-# ============================================================
-
-def about():
-
-    st.title("About RadAI Studio")
-
-    st.write(
-        """
-        RadAI Studio is a modular research platform
-        for artificial intelligence and medical imaging.
-
-        The platform integrates deep learning models,
-        quantitative imaging methods and medical
-        image processing tools.
-        """
-    )
-
-    st.info("Not intended for clinical diagnosis.")
-
-
-# ============================================================
-# DASHBOARD
-# ============================================================
-
-def dashboard():
-
-    st.title("RadAI Studio")
-
-    st.caption("Radiology & Artificial Intelligence")
-
-    st.markdown(
-        """
-        ### Radiology AI Toolbox
-
-        A unified platform for medical imaging,
-        deep learning and quantitative analysis.
-        """
-    )
-
-    st.divider()
-
-    st.subheader("Explore Tools")
-
-    tools = [
-        (
-            "DICOM Converter",
-            "Image Processing",
-            "DICOM to NIfTI conversion.",
-            False,
-            None
-        ),
-        (
-            "NME Predictor",
-            "Breast MRI",
-            "Non-mass enhancement classification.",
-            NME_SCRIPT is not None,
-            f"{BASE_URL}/?tool=nme-predictor"
-        ),
-        (
-            "Endometrial Cancer Pathology Prediction",
-            "Deep Learning",
-            "Automated medical image segmentation.",
-            False,
-            None
-        ),
-        (
-            "Usg detection",
-            "Ultrasound Imaging",
-            "Automated Usg measurement calculations.",
-            False,
-            None
-        ),
+    complete_dirs = [
+        directory
+        for directory in candidates
+        if all(
+            (directory / filename).is_file()
+            for filename in MODEL_FILENAMES
+        )
     ]
 
-    columns = st.columns(3)
+    if len(complete_dirs) > 1:
+        locations = ", ".join(str(path) for path in complete_dirs)
+        raise RuntimeError(
+            "Multiple complete checkpoint sets found: "
+            f"{locations}. Set MODEL_DIR_OVERRIDE to the intended directory."
+        )
 
-    for i, (name, category, desc, active, url) in enumerate(tools):
+    if len(complete_dirs) == 0:
+        best_dir = max(
+            candidates or [BASE_DIR],
+            key=lambda directory: sum(
+                (directory / name).is_file()
+                for name in MODEL_FILENAMES
+            ),
+        )
+        missing = [
+            name for name in MODEL_FILENAMES
+            if not (best_dir / name).is_file()
+        ]
+        raise FileNotFoundError(
+            f"No complete five-fold model set found. "
+            f"Closest directory: {best_dir}. "
+            f"Missing model files: {', '.join(missing)}."
+        )
 
-        with columns[i % 3]:
+    model_dir = complete_dirs[0]
+    return [model_dir / filename for filename in MODEL_FILENAMES]
 
-            with st.container(border=True):
 
-                st.caption(category.upper())
+# ============================================================
+# ORIGINAL NIFTI PREPROCESSING
+# ============================================================
 
-                st.subheader(name)
+base_transforms = Compose([
+    Resize((32, 128, 128)),
+    NormalizeIntensity(nonzero=True),
+    ToTensor(),
+])
 
-                st.write(desc)
 
-                if active and url is not None:
+# ============================================================
+# ORIGINAL 3D RESNET ARCHITECTURE
+# ============================================================
 
-                    st.caption("Available")
+class ResNet3DForClassification(nn.Module):
+    def __init__(self, num_classes=2):
+        super(ResNet3DForClassification, self).__init__()
+        self.input_adapter = nn.Conv3d(1, 3, kernel_size=1)
+        self.model = r3d_18(weights=None)
+        self.model.fc = nn.Linear(
+            self.model.fc.in_features,
+            num_classes,
+        )
 
-                    st.link_button(
-                        label="Launch Tool",
-                        url=url,
-                        type="primary",
-                        use_container_width=True
-                    )
+    def forward(self, x):
+        x = self.input_adapter(x)
+        return self.model(x)
 
-                else:
 
-                    st.button(
-                        "Coming Soon",
-                        key=f"tool_{i}",
-                        disabled=True,
-                        use_container_width=True
-                    )
+# ============================================================
+# LOAD AND PREPROCESS NIFTI
+# ============================================================
 
-    st.divider()
+def load_and_preprocess_nii(nii_file):
+    try:
+        nii_data = nib.load(str(nii_file)).get_fdata()
+        nii_data = np.expand_dims(nii_data, axis=0)
 
-    st.caption(
-        "RadAI Studio | Medical Imaging Tools"
+        transformed_data = base_transforms(nii_data)
+
+        if transformed_data.ndim == 3:
+            transformed_data = transformed_data.unsqueeze(0)
+
+        if transformed_data.shape != (1, 32, 128, 128):
+            raise ValueError(
+                f"Unexpected tensor shape: {transformed_data.shape}"
+            )
+
+        return transformed_data
+
+    except Exception as e:
+        st.error(f"Error processing NIfTI file: {e}")
+        return None
+
+
+# ============================================================
+# ORIGINAL ENSEMBLE PREDICTION
+# ============================================================
+
+def get_ensemble_prediction(patient_data, model_paths, device):
+    normalize = Normalize(mean=[0.5], std=[0.5])
+
+    patient_data = normalize(patient_data)
+    patient_data = patient_data.unsqueeze(0).to(
+        device,
+        dtype=torch.float,
     )
 
+    all_probs = []
 
-# ============================================================
-# SIDEBAR
-# ============================================================
+    for model_path in model_paths:
+        model = ResNet3DForClassification(num_classes=2).to(device)
 
-with st.sidebar:
+        model.load_state_dict(
+            torch.load(model_path, map_location=device)
+        )
 
-    st.title("RadAI Studio")
+        model.eval()
 
-    st.caption("Medical Imaging Tools")
+        with torch.no_grad():
+            output = model(patient_data)
+            probs = torch.softmax(output, dim=1)
+            all_probs.append(probs.cpu().numpy())
 
-    st.divider()
+    all_probs = np.array(all_probs)
+    mean_probs = np.mean(all_probs, axis=0)
+    predicted_class = np.argmax(mean_probs)
 
-    st.caption("WORKSPACE")
-
-    if st.button(
-        "Dashboard",
-        use_container_width=True
-    ):
-
-        st.query_params.clear()
-
-        st.rerun()
-
-    st.link_button(
-        "NME Predictor",
-        url=f"{BASE_URL}/?tool=nme-predictor",
-        use_container_width=True
-    )
-
-    st.divider()
-
-    st.caption("INFORMATION")
-
-    if st.button(
-        "About",
-        use_container_width=True
-    ):
-
-        st.query_params.clear()
-
-        st.query_params["page"] = "about"
-
-        st.rerun()
+    return mean_probs, predicted_class
 
 
 # ============================================================
-# MAIN APPLICATION ROUTER
+# STREAMLIT APPLICATION
 # ============================================================
 
-selected_tool = st.query_params.get(
-    "tool",
-    ""
+st.title("Non Mass Enhancement - Breast MRI AI Tool")
+
+st.write(
+    "Prepared in collaboration with Serhat Akış, MD "
+    "(Department of Radiology, Dokuz Eylul University) and "
+    "Muhammet Baldan, MD "
+    "(Department of Bioinformatics, Acıbadem University)"
 )
 
-selected_page = st.query_params.get(
-    "page",
-    ""
+st.write(
+    "Upload a **.nii** file to classify it as "
+    "**Benign** or **Malignant**."
 )
 
+st.info("For research use only. Upload de-identified data only.")
 
-if selected_tool == "nme-predictor":
+try:
+    model_paths = find_model_paths()
 
-    run_tool(NME_SCRIPT)
+except (FileNotFoundError, RuntimeError) as e:
+    st.error(str(e))
+    st.stop()
 
-elif selected_page == "about":
+uploaded_file = st.file_uploader(
+    "Choose a NIfTI (.nii) file",
+    type=["nii"],
+)
 
-    about()
+device = torch.device(
+    "cuda" if torch.cuda.is_available() else "cpu"
+)
 
-else:
+if uploaded_file is not None:
 
-    dashboard()
+    # Each upload has a private temporary directory. It is removed
+    # automatically, even if processing or prediction fails.
+    with tempfile.TemporaryDirectory(prefix="nme_") as temp_dir:
+
+        temp_nii_path = Path(temp_dir) / "uploaded.nii"
+
+        with open(temp_nii_path, "wb") as f:
+            f.write(uploaded_file.getbuffer())
+
+        st.success("File uploaded successfully. Processing...")
+
+        patient_data = load_and_preprocess_nii(temp_nii_path)
+
+        if patient_data is not None:
+
+            try:
+                mean_probs, predicted_class = get_ensemble_prediction(
+                    patient_data,
+                    model_paths,
+                    device,
+                )
+
+                st.write("### Classification Result:")
+                st.write(
+                    f"**Predicted Class:** "
+                    f"{'Malignant' if predicted_class == 1 else 'Benign'}"
+                )
+                st.write("**Confidence Scores:**")
+                st.write(
+                    f"Benign: {mean_probs[0][0]:.4f}, "
+                    f"Malignant: {mean_probs[0][1]:.4f}"
+                )
+
+            except Exception as e:
+                st.error(f"Error during ensemble prediction: {e}")
