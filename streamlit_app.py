@@ -8,6 +8,44 @@ st.set_page_config(
 )
 
 
+def about():
+    st.title("About RadAI Studio")
+
+    st.write(
+        """
+        RadAI Studio is a modular research platform
+        for artificial intelligence and medical imaging.
+
+        The platform integrates deep learning models,
+        quantitative imaging methods and medical
+        image processing tools.
+        """
+    )
+
+    st.info("Not intended for clinical diagnosis.")
+
+
+home_page = st.Page(
+    lambda: dashboard(),
+    title="Dashboard",
+    icon=":material/dashboard:",
+    default=True,
+)
+
+nme_page = st.Page(
+    "radiology_app.py",
+    title="NME Predictor",
+    icon=":material/monitor_heart:",
+    url_path="nme-predictor",
+)
+
+about_page = st.Page(
+    about,
+    title="About",
+    icon=":material/info:",
+)
+
+
 def dashboard():
     st.title("RadAI Studio")
     st.caption("Radiology & Artificial Intelligence")
@@ -69,7 +107,7 @@ def dashboard():
                         "Launch Tool",
                         key=f"tool_{i}",
                         type="primary",
-                        width="stretch",
+                        use_container_width=True,
                     ):
                         st.switch_page(target_page)
                 else:
@@ -77,52 +115,14 @@ def dashboard():
                         "Coming Soon",
                         key=f"tool_{i}",
                         disabled=True,
-                        width="stretch",
+                        use_container_width=True,
                     )
 
     st.divider()
     st.caption("RadAI Studio | Medical Imaging Tools")
 
 
-def about():
-    st.title("About RadAI Studio")
-
-    st.write(
-        """
-        RadAI Studio is a modular research platform
-        for artificial intelligence and medical imaging.
-
-        The platform integrates deep learning models,
-        quantitative imaging methods and medical
-        image processing tools.
-        """
-    )
-
-    st.info("Not intended for clinical diagnosis.")
-
-
-home_page = st.Page(
-    dashboard,
-    title="Dashboard",
-    icon=":material/dashboard:",
-    default=True,
-)
-
-nme_page = st.Page(
-    "radiology_app.py",
-    title="NME Predictor",
-    icon=":material/monitor_heart:",
-    url_path="nme-predictor",
-)
-
-about_page = st.Page(
-    about,
-    title="About",
-    icon=":material/info:",
-)
-
 # Register all pages (including nme_page) in st.navigation so st.switch_page works.
-# Use position="hidden" if you only want custom sidebar links, or pass a dict to show them natively.
 navigation = st.navigation(
     [home_page, nme_page, about_page],
     position="hidden",
