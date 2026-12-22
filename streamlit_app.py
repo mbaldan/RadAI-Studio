@@ -115,11 +115,11 @@ def dashboard():
 
     tools = [
         (
-            "DICOM Converter",
-            "Image Processing",
-            "DICOM to NIfTI conversion.",
-            False,
-            None,
+        "DICOM Converter",
+        "Image Processing",
+        "DICOM to NIfTI conversion.",
+        True,
+        "https://radai-dicom-converter.streamlit.app/",
         ),
         (
             "NME Predictor",
